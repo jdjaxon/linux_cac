@@ -19,6 +19,9 @@ main ()
     snap_ff=false                       # Snapped Firefox
     ff_profile_dir=""                   # Firefox profile directory
 
+    export DEBIAN_FRONTEND=noninteractive
+    export NEEDRESTART_MODE=a
+
     ORIG_HOME="$(getent passwd "$SUDO_USER" | cut -d: -f6)"
     CERT_EXTENSION="cer"
     DB_FILENAME="cert9.db"
@@ -40,8 +43,8 @@ main ()
 
     # Install middleware and necessary utilities
     print_info "Installing middleware and essential utilities..."
-    apt-get update
-    DEBIAN_FRONTEND=noninteractive apt-get install -y libpcsclite1 pcscd libccid libpcsc-perl pcsc-tools libnss3-tools unzip wget opensc
+    apt update
+    apt install -y libpcsclite1 pcscd libccid libpcsc-perl pcsc-tools libnss3-tools unzip wget opensc
     print_info "Done"
 
     # A previous run may have aborted before reaching its cleanup. Start from a
@@ -151,25 +154,17 @@ root_check ()
 run_firefox ()
 {
     print_info "Starting Firefox silently to complete post-install actions..."
-    sudo -H -u "$SUDO_USER" firefox --headless --first-startup >/dev/null 2>&1 &
-    sleep 3
-    pkill -9 firefox || true
-    sleep 1
+    sudo -H -u "$SUDO_USER" firefox --headless --first-startup --screenshot /dev/null about:blank &>/dev/null || true
+    print_info "Done running Firefox."
 } # run_firefox
 
 
 # Run Chrome to ensure .pki directory has been created
 run_chrome ()
 {
-    # NOTE: this is the original
-    # sudo -H -u "$SUDO_USER" bash -c 'google-chrome --headless --disable-gpu >/dev/null 2>&1 &'
-
     print_info "Running Chrome to ensure it has completed post-install actions..."
-    sudo -H -u "$SUDO_USER" google-chrome --headless --disable-gpu >/dev/null 2>&1 &
-    sleep 3
-    pkill -9 google-chrome || true
-    sleep 1
-    print_info "Done."
+    sudo -H -u "$SUDO_USER" google-chrome --headless --disable-gpu --screenshot=/dev/null about:blank &>/dev/null || true
+    print_info "Done running Chrome."
 } # run_chrome
 
 
