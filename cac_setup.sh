@@ -53,7 +53,7 @@ main ()
 
     # Pull all necessary files
     print_info "Downloading DoD certificates..."
-    wget -q -O "$DWNLD_DIR/$BUNDLE_FILENAME" "$CERT_URL"
+    wget -nv -O "$DWNLD_DIR/$BUNDLE_FILENAME" "$CERT_URL"
     print_info "Done."
 
     # Unzip cert bundle
@@ -210,9 +210,14 @@ check_for_firefox ()
             print_info "Done."
 
             ff_exists=true
-            db_location="$(find "$ORIG_HOME" -name "$DB_FILENAME" 2>/dev/null | grep "firefox" | grep -v "Trash")"
-            ff_profile_dir="$(dirname "$db_location")"
-            print_info "Found Firefox with profile in ${ff_profile_dir}"
+            db_location="$(find "$ORIG_HOME" -name "$DB_FILENAME" 2>/dev/null | grep "firefox" | grep -v "Trash")" || true
+            if [ -n "$db_location" ]
+            then
+                ff_profile_dir="$(dirname "$db_location")"
+                print_info "Found Firefox with profile in ${ff_profile_dir}"
+            else
+                print_info "Found Firefox, but it has no certificate database yet."
+            fi
 
             if command -v firefox | grep snap >/dev/null
             then
