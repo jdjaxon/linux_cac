@@ -11,7 +11,7 @@ main ()
     E_NOTROOT=86                        # Non-root exit error
     E_BROWSER=87                        # Browser-related error (e.g. no browser installed)
     E_DATABASE=88                       # No database located
-    E_NOPKCS11=89                       # opensc not found
+    E_NOPKCS11=89                       # opensc not found or not registered
     DWNLD_DIR="/tmp"                    # Location to place artifacts
 
     chrome_exists=false                 # Google Chrome or Chromium is installed
@@ -31,7 +31,7 @@ main ()
     root_check
     user_check
     browser_check
-    mapfile -t databases < <(find "$ORIG_HOME" -name "$DB_FILENAME" 2>/dev/null | grep "firefox\|pki" | grep -v "Trash")
+    mapfile -t databases < <(find "$ORIG_HOME" -name "$DB_FILENAME" 2>/dev/null | grep "firefox\|pki" | grep -v "Trash\|/snap/.*pki/nssdb")
     # Check if databases were found properly
     if [ "${#databases[@]}" -eq 0 ]
     then
@@ -317,7 +317,7 @@ register_pkcs11_module ()
 {
     local db_dir="$1"
     local lib_path="$2"
-    local modules
+    local line module="" modules
 
     # modutil refuses to add a module that is already registered, so drop any
     # previous registration first. This also refreshes a stale library path.
@@ -329,9 +329,30 @@ register_pkcs11_module ()
             -delete "CAC Module" -force
     fi
 
+    while read -r line
+    do
+        case "$line" in
+            [0-9]*". "*)
+                module="${line#*. }"
+                ;;
+            "library name: "*)
+                if [ "$module" != "CAC Module" ] \
+                    && [ "$(readlink -f "${line#library name: }")" == "$(readlink -f "$lib_path")" ]
+                then
+                    print_info "Already registered as \"${module}\" in ${db_dir}."
+                    return
+                fi
+                ;;
+        esac
+    done <<< "$modules"
+
     print_info "Registering PKCS11 module in ${db_dir}..."
-    sudo -H -u "$SUDO_USER" modutil -dbdir "sql:${db_dir}" \
+    if ! sudo -H -u "$SUDO_USER" modutil -dbdir "sql:${db_dir}" \
         -add "CAC Module" -libfile "$lib_path" -force
+    then
+        print_err "Could not register the PKCS11 module in ${db_dir}."
+        exit "$E_NOPKCS11"
+    fi
 } # register_pkcs11_module
 
 
