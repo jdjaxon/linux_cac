@@ -14,7 +14,7 @@ main ()
     E_NOPKCS11=89                       # opensc not found
     DWNLD_DIR="/tmp"                    # Location to place artifacts
 
-    chrome_exists=false                 # Google Chrome is installed
+    chrome_exists=false                 # Google Chrome or Chromium is installed
     ff_exists=false                     # Firefox is installed
     snap_ff=false                       # Snapped Firefox
     ff_profile_dir=""                   # Firefox profile directory
@@ -22,7 +22,6 @@ main ()
     export DEBIAN_FRONTEND=noninteractive
     export NEEDRESTART_MODE=a
 
-    ORIG_HOME="$(getent passwd "$SUDO_USER" | cut -d: -f6)"
     CERT_EXTENSION="cer"
     DB_FILENAME="cert9.db"
     CERT_FILENAME="AllCerts"
@@ -30,6 +29,7 @@ main ()
     CERT_URL="https://militarycac.com/maccerts/$BUNDLE_FILENAME"
 
     root_check
+    user_check
     browser_check
     mapfile -t databases < <(find "$ORIG_HOME" -name "$DB_FILENAME" 2>/dev/null | grep "firefox\|pki" | grep -v "Trash")
     # Check if databases were found properly
@@ -150,6 +150,15 @@ root_check ()
 } # root_check
 
 
+# Find the user to set up
+user_check ()
+{
+    SUDO_USER="${SUDO_USER:-$(logname 2>/dev/null || id -un)}"
+    ORIG_HOME="$(getent passwd "$SUDO_USER" | cut -d: -f6)"
+    print_info "Configuring CAC support for ${SUDO_USER} (${ORIG_HOME})..."
+} # user_check
+
+
 # Run Firefox to ensure the profile directory has been created
 run_firefox ()
 {
@@ -159,11 +168,13 @@ run_firefox ()
 } # run_firefox
 
 
-# Run Chrome to ensure .pki directory has been created
+# Run Chrome or Chromium to ensure .pki directory has been created
 run_chrome ()
 {
+    local chrome_cmd="$1"
+
     print_info "Running Chrome to ensure it has completed post-install actions..."
-    sudo -H -u "$SUDO_USER" google-chrome --headless --disable-gpu --screenshot=/dev/null about:blank &>/dev/null || true
+    sudo -H -u "$SUDO_USER" "$chrome_cmd" --headless --disable-gpu --screenshot=/dev/null about:blank &>/dev/null || true
     print_info "Done running Chrome."
 } # run_chrome
 
@@ -173,15 +184,15 @@ run_chrome ()
 # what is needed for the individual user
 browser_check ()
 {
-    print_info "Checking for Firefox and Chrome..."
+    print_info "Checking for Firefox, Chrome, and Chromium..."
     check_for_firefox
     check_for_chrome
 
     # Browser check results
     if [ "$ff_exists" == false ] && [ "$chrome_exists" == false ]
     then
-        print_err "No version of Mozilla Firefox OR Google Chrome has been detected."
-        print_info "Please install either or both to proceed."
+        print_err "No version of Mozilla Firefox, Google Chrome, OR Chromium has been detected."
+        print_info "Please install at least one to proceed."
         exit "$E_BROWSER"
     fi
 } # browser_check
@@ -220,17 +231,29 @@ check_for_firefox ()
 } # check_for_firefox
 
 
-# Attempt to find a version of Google Chrome installed on the user's system
+# Attempt to find Google Chrome or Chromium on the user's system
 check_for_chrome ()
 {
-    # Check to see if Chrome exists
-    if command -v google-chrome >/dev/null
-    then
+    local chrome_cmd chrome_path
+
+    for chrome_cmd in google-chrome chromium
+    do
+        chrome_path="$(command -v "$chrome_cmd")" || continue
+
+        if [[ "$chrome_path" == *snap* ]]
+        then
+            print_info "Skipping ${chrome_cmd}, snap packages are not supported."
+            continue
+        fi
+
         chrome_exists=true
-        print_info "Found Google Chrome."
+        print_info "Found ${chrome_cmd}."
         # Run Chrome to ensure .pki directory has been created
-        run_chrome
-    else
+        run_chrome "$chrome_cmd"
+    done
+
+    if [ "$chrome_exists" == false ]
+    then
         print_info "Chrome not found."
     fi
 } # check_for_chrome
