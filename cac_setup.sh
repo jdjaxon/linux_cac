@@ -289,11 +289,12 @@ register_pkcs11_module ()
 {
     local db_dir="$1"
     local lib_path="$2"
+    local modules
 
     # modutil refuses to add a module that is already registered, so drop any
     # previous registration first. This also refreshes a stale library path.
-    if sudo -H -u "$SUDO_USER" modutil -dbdir "sql:${db_dir}" -list 2>/dev/null \
-        | grep -q "CAC Module"
+    modules="$(sudo -H -u "$SUDO_USER" modutil -dbdir "sql:${db_dir}" -list 2>/dev/null)" || true
+    if [[ "$modules" == *"CAC Module"* ]]
     then
         print_info "Removing previous PKCS11 module registration in ${db_dir}..."
         sudo -H -u "$SUDO_USER" modutil -dbdir "sql:${db_dir}" \
