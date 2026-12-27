@@ -49,6 +49,7 @@ Since Ubuntu 22.04, Firefox will only work if you allow the script to remove the
 | Distribution | Versions  | Browsers                  |
 |    :-:       |    :-:    |       :-:                 |
 | Debian       | 12.5      | Firefox ESR, Chrome, Edge |
+| Kali         | Rolling   | Firefox ESR               |
 | Mint         | 21.2      | Firefox, Chrome           |
 | Parrot OS    | 6.0.0-2   | Firefox, Brave            |
 | PopOS!       | 20.04 LTS | Firefox, Chrome           |
@@ -112,6 +113,8 @@ sudo bash -c "$(curl -fsSL https://raw.githubusercontent.com/jdjaxon/linux_cac/m
   [here](https://support.microsoft.com/en-us/office/join-a-teams-meeting-on-an-unsupported-browser-daafdd3c-ac7a-4855-871b-9113bad15907).
 
 - Firefox will likely start up a bit slower after running this installation.
+
+- Take your CAC out before rerunning the script, otherwise it runs slowly.
 
 
 ## Troubleshooting
