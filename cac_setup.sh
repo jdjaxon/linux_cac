@@ -22,7 +22,6 @@ main ()
     export DEBIAN_FRONTEND=noninteractive
     export NEEDRESTART_MODE=a
 
-    ORIG_HOME="$(getent passwd "$SUDO_USER" | cut -d: -f6)"
     CERT_EXTENSION="cer"
     DB_FILENAME="cert9.db"
     CERT_FILENAME="AllCerts"
@@ -30,8 +29,9 @@ main ()
     CERT_URL="https://militarycac.com/maccerts/$BUNDLE_FILENAME"
 
     root_check
+    user_check
     browser_check
-    mapfile -t databases < <(find "$ORIG_HOME" -name "$DB_FILENAME" 2>/dev/null | grep "firefox\|pki" | grep -v "Trash")
+    mapfile -t databases < <(find "$ORIG_HOME" -name "$DB_FILENAME" 2>/dev/null | grep "firefox\|pki" | grep -v "Trash\|/snap/.*pki/nssdb")
     # Check if databases were found properly
     if [ "${#databases[@]}" -eq 0 ]
     then
@@ -53,7 +53,7 @@ main ()
 
     # Pull all necessary files
     print_info "Downloading DoD certificates..."
-    wget -q -O "$DWNLD_DIR/$BUNDLE_FILENAME" "$CERT_URL"
+    wget -nv -O "$DWNLD_DIR/$BUNDLE_FILENAME" "$CERT_URL"
     print_info "Done."
 
     # Unzip cert bundle
@@ -150,6 +150,14 @@ root_check ()
 } # root_check
 
 
+user_check ()
+{
+    SUDO_USER="${SUDO_USER:-$(logname 2>/dev/null || id -un)}"
+    ORIG_HOME="$(getent passwd "$SUDO_USER" | cut -d: -f6)"
+    print_info "Configuring CAC support for ${SUDO_USER} (${ORIG_HOME})..."
+} # user_check
+
+
 # Run Firefox to ensure the profile directory has been created
 run_firefox ()
 {
@@ -162,8 +170,10 @@ run_firefox ()
 # Run Chrome to ensure .pki directory has been created
 run_chrome ()
 {
+    local chrome_cmd="$1"
+
     print_info "Running Chrome to ensure it has completed post-install actions..."
-    sudo -H -u "$SUDO_USER" google-chrome --headless --disable-gpu --screenshot=/dev/null about:blank &>/dev/null || true
+    sudo -H -u "$SUDO_USER" "$chrome_cmd" --headless --disable-gpu --screenshot=/dev/null about:blank &>/dev/null || true
     print_info "Done running Chrome."
 } # run_chrome
 
@@ -173,15 +183,15 @@ run_chrome ()
 # what is needed for the individual user
 browser_check ()
 {
-    print_info "Checking for Firefox and Chrome..."
+    print_info "Checking for Firefox, Chrome, Chromium, and Brave..."
     check_for_firefox
     check_for_chrome
 
     # Browser check results
     if [ "$ff_exists" == false ] && [ "$chrome_exists" == false ]
     then
-        print_err "No version of Mozilla Firefox OR Google Chrome has been detected."
-        print_info "Please install either or both to proceed."
+        print_err "No version of Mozilla Firefox, Google Chrome, Chromium, OR Brave has been detected."
+        print_info "Please install at least one to proceed."
         exit "$E_BROWSER"
     fi
 } # browser_check
@@ -199,9 +209,14 @@ check_for_firefox ()
             print_info "Done."
 
             ff_exists=true
-            db_location="$(find "$ORIG_HOME" -name "$DB_FILENAME" 2>/dev/null | grep "firefox" | grep -v "Trash")"
-            ff_profile_dir="$(dirname "$db_location")"
-            print_info "Found Firefox with profile in ${ff_profile_dir}"
+            db_location="$(find "$ORIG_HOME" -name "$DB_FILENAME" 2>/dev/null | grep "firefox" | grep -v "Trash")" || true
+            if [ -n "$db_location" ]
+            then
+                ff_profile_dir="$(dirname "$db_location")"
+                print_info "Found Firefox with profile in ${ff_profile_dir}"
+            else
+                print_info "Found Firefox, but it has no certificate database yet."
+            fi
 
             if command -v firefox | grep snap >/dev/null
             then
@@ -223,14 +238,27 @@ check_for_firefox ()
 # Attempt to find a version of Google Chrome installed on the user's system
 check_for_chrome ()
 {
+    local chrome_cmd chrome_path
+
     # Check to see if Chrome exists
-    if command -v google-chrome >/dev/null
-    then
+    for chrome_cmd in google-chrome chromium brave-browser brave
+    do
+        chrome_path="$(command -v "$chrome_cmd")" || continue
+
+        if [[ "$chrome_path" == *snap* ]]
+        then
+            print_info "Skipping ${chrome_cmd}, snap packages are not supported."
+            continue
+        fi
+
         chrome_exists=true
-        print_info "Found Google Chrome."
+        print_info "Found ${chrome_cmd}."
         # Run Chrome to ensure .pki directory has been created
-        run_chrome
-    else
+        run_chrome "$chrome_cmd"
+    done
+
+    if [ "$chrome_exists" == false ]
+    then
         print_info "Chrome not found."
     fi
 } # check_for_chrome
@@ -289,20 +317,42 @@ register_pkcs11_module ()
 {
     local db_dir="$1"
     local lib_path="$2"
+    local line module="" modules
 
     # modutil refuses to add a module that is already registered, so drop any
     # previous registration first. This also refreshes a stale library path.
-    if sudo -H -u "$SUDO_USER" modutil -dbdir "sql:${db_dir}" -list 2>/dev/null \
-        | grep -q "CAC Module"
+    modules="$(sudo -H -u "$SUDO_USER" modutil -dbdir "sql:${db_dir}" -list 2>/dev/null)" || true
+    if [[ "$modules" == *"CAC Module"* ]]
     then
         print_info "Removing previous PKCS11 module registration in ${db_dir}..."
         sudo -H -u "$SUDO_USER" modutil -dbdir "sql:${db_dir}" \
             -delete "CAC Module" -force
     fi
 
+    while read -r line
+    do
+        case "$line" in
+            [0-9]*". "*)
+                module="${line#*. }"
+                ;;
+            "library name: "*)
+                if [ "$module" != "CAC Module" ] \
+                    && [ "$(readlink -f "${line#library name: }")" == "$(readlink -f "$lib_path")" ]
+                then
+                    print_info "Already registered as \"${module}\" in ${db_dir}."
+                    return
+                fi
+                ;;
+        esac
+    done <<< "$modules"
+
     print_info "Registering PKCS11 module in ${db_dir}..."
-    sudo -H -u "$SUDO_USER" modutil -dbdir "sql:${db_dir}" \
+    if ! sudo -H -u "$SUDO_USER" modutil -dbdir "sql:${db_dir}" \
         -add "CAC Module" -libfile "$lib_path" -force
+    then
+        print_err "Could not register the PKCS11 module in ${db_dir}."
+        exit "$E_NOPKCS11"
+    fi
 } # register_pkcs11_module
 
 
