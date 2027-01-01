@@ -49,7 +49,7 @@ Since Ubuntu 22.04, Firefox will only work if you allow the script to remove the
 | Distribution | Versions  | Browsers                  |
 |    :-:       |    :-:    |       :-:                 |
 | Debian       | 12.5      | Firefox ESR, Chrome, Edge |
-| Kali         | Rolling   | Firefox ESR               |
+| Kali         | Rolling   | Firefox ESR, Brave        |
 | Mint         | 21.2      | Firefox, Chrome           |
 | Parrot OS    | 6.0.0-2   | Firefox, Brave            |
 | PopOS!       | 20.04 LTS | Firefox, Chrome           |
