@@ -114,6 +114,10 @@ sudo bash -c "$(curl -fsSL https://raw.githubusercontent.com/jdjaxon/linux_cac/m
 
 - Firefox will likely start up a bit slower after running this installation.
 
+- The `snap` versions of Chrome-based browsers are skipped. The Brave `snap` has
+  no access to smart card readers, so install Brave from its
+  [official packages](https://brave.com/linux/) instead.
+
 - Take your CAC out before rerunning the script, otherwise it runs slowly.
 
 

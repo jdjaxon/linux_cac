@@ -11,10 +11,10 @@ main ()
     E_NOTROOT=86                        # Non-root exit error
     E_BROWSER=87                        # Browser-related error (e.g. no browser installed)
     E_DATABASE=88                       # No database located
-    E_NOPKCS11=89                       # opensc not found or not registered
+    E_NOPKCS11=89                       # opensc not found
     DWNLD_DIR="/tmp"                    # Location to place artifacts
 
-    chrome_exists=false                 # Google Chrome or Chromium is installed
+    chrome_exists=false                 # Google Chrome is installed
     ff_exists=false                     # Firefox is installed
     snap_ff=false                       # Snapped Firefox
     ff_profile_dir=""                   # Firefox profile directory
@@ -150,7 +150,6 @@ root_check ()
 } # root_check
 
 
-# Find the user to set up
 user_check ()
 {
     SUDO_USER="${SUDO_USER:-$(logname 2>/dev/null || id -un)}"
@@ -168,7 +167,7 @@ run_firefox ()
 } # run_firefox
 
 
-# Run Chrome or Chromium to ensure .pki directory has been created
+# Run Chrome to ensure .pki directory has been created
 run_chrome ()
 {
     local chrome_cmd="$1"
@@ -184,14 +183,14 @@ run_chrome ()
 # what is needed for the individual user
 browser_check ()
 {
-    print_info "Checking for Firefox, Chrome, and Chromium..."
+    print_info "Checking for Firefox, Chrome, Chromium, and Brave..."
     check_for_firefox
     check_for_chrome
 
     # Browser check results
     if [ "$ff_exists" == false ] && [ "$chrome_exists" == false ]
     then
-        print_err "No version of Mozilla Firefox, Google Chrome, OR Chromium has been detected."
+        print_err "No version of Mozilla Firefox, Google Chrome, Chromium, OR Brave has been detected."
         print_info "Please install at least one to proceed."
         exit "$E_BROWSER"
     fi
@@ -236,12 +235,13 @@ check_for_firefox ()
 } # check_for_firefox
 
 
-# Attempt to find Google Chrome or Chromium on the user's system
+# Attempt to find a version of Google Chrome installed on the user's system
 check_for_chrome ()
 {
     local chrome_cmd chrome_path
 
-    for chrome_cmd in google-chrome chromium
+    # Check to see if Chrome exists
+    for chrome_cmd in google-chrome chromium brave-browser brave
     do
         chrome_path="$(command -v "$chrome_cmd")" || continue
 
